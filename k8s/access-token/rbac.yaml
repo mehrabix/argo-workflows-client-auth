@@ -1,111 +1,55 @@
 # =============================================================================
-# RBAC for the argo-client access token.
+# Full access RBAC for the argo-client access token.
 #
-# The token can manage Argo resources in the argo namespace and read the pod
-# information needed by the Argo UI/API (pod logs, pods, events, config).
-# ClusterWorkflowTemplates are read-only. Secrets and ServiceAccounts are not
-# granted to this client token.
+# - Cluster-wide full access to Argo resources in the argoproj.io API group
+#   (workflows, templates, cron workflows, event bindings, sensors, event
+#   sources, task sets, artifact GC tasks, etc.).
+# - Namespace admin in argo for pods, pod logs, events, config maps, secrets,
+#   and other namespaced resources needed by the Argo UI/API.
+#
+# This is a high-privilege token. Store it only in the Kubernetes Secret and
+# revoke/rotate it by deleting and re-applying the token Secret.
 # =============================================================================
 apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
+kind: ClusterRole
 metadata:
-  name: argo-client
-  namespace: argo
+  name: argo-client-full
   labels:
     app.kubernetes.io/part-of: argo-workflows-access-token
 rules:
   - apiGroups:
       - argoproj.io
     resources:
-      - workflows
-      - workflowtemplates
-      - cronworkflows
-      - workfloweventbindings
+      - "*"
     verbs:
-      - create
-      - get
-      - list
-      - watch
-      - update
-      - patch
-      - delete
-  - apiGroups:
-      - ""
-    resources:
-      - configmaps
-    verbs:
-      - get
-      - list
-      - watch
-  - apiGroups:
-      - ""
-    resources:
-      - pods
-    verbs:
-      - get
-      - list
-      - watch
-      - delete
-  - apiGroups:
-      - ""
-    resources:
-      - pods/log
-    verbs:
-      - get
-      - list
-  - apiGroups:
-      - ""
-    resources:
-      - events
-    verbs:
-      - get
-      - list
-      - watch
-      - create
-      - patch
+      - "*"
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
+kind: ClusterRoleBinding
 metadata:
-  name: argo-client
-  namespace: argo
+  name: argo-client-full
   labels:
     app.kubernetes.io/part-of: argo-workflows-access-token
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: argo-client
+  kind: ClusterRole
+  name: argo-client-full
 subjects:
   - kind: ServiceAccount
     name: argo-client
     namespace: argo
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
+kind: RoleBinding
 metadata:
-  name: argo-client-cluster-templates
-  labels:
-    app.kubernetes.io/part-of: argo-workflows-access-token
-rules:
-  - apiGroups:
-      - argoproj.io
-    resources:
-      - clusterworkflowtemplates
-    verbs:
-      - get
-      - list
-      - watch
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: argo-client-cluster-templates
+  name: argo-client-admin
+  namespace: argo
   labels:
     app.kubernetes.io/part-of: argo-workflows-access-token
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: argo-client-cluster-templates
+  name: admin
 subjects:
   - kind: ServiceAccount
     name: argo-client

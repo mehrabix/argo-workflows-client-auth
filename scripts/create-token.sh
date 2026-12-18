@@ -23,7 +23,7 @@ if ! kubectl get namespace argo >/dev/null 2>&1; then
   kubectl create namespace argo >/dev/null
 fi
 
-echo "Applying access token ServiceAccount, Role, RoleBinding, and Secret..."
+echo "Applying access token ServiceAccount, RBAC, and Secret..."
 kubectl apply -f "$ROOT_DIR/k8s/access-token"
 
 TOKEN_B64=""
@@ -64,8 +64,7 @@ Test the token against the API:
 
   curl -i http://localhost:2746/api/v1/workflows/argo -H "Authorization: $ARGO_TOKEN"
 
-The token is scoped to Argo resources in the argo namespace and the pod data
-needed by the UI/API. Other namespaces and secrets are rejected with 403.
+The token has full access to Argo resources and namespace admin in argo.
 Revoke or rotate it by deleting and re-applying the token Secret:
 
   kubectl -n argo delete secret argo-client.service-account-token

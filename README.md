@@ -27,7 +27,7 @@ or generated token values are stored in this repository.
 ├── k8s/
 │   └── access-token/
 │       ├── serviceaccount.yaml      # argo-client ServiceAccount
-│       ├── rbac.yaml                # Namespaced Role + RoleBinding for workflows
+│       ├── rbac.yaml                # Full Argo + argo-namespace admin RBAC
 │       └── token-secret.yaml        # ServiceAccount token Secret (populated by K8s)
 ├── scripts/
 │   ├── deploy.sh                    # Deploys chart + creates access token
@@ -53,11 +53,12 @@ or generated token values are stored in this repository.
     chart's namespaced server and controller RBAC.
 - **Client access token resources** in `k8s/access-token/`:
   - ServiceAccount `argo-client`.
-  - Role `argo-client` with management permissions for `workflows`,
-    `workflowtemplates`, `cronworkflows`, and `workfloweventbindings`, plus read
-    access to pods, pod logs, events, and config maps in namespace `argo`.
-  - RoleBinding `argo-client`.
-  - Read-only ClusterRole/ClusterRoleBinding for `clusterworkflowtemplates`.
+  - ClusterRole/ClusterRoleBinding `argo-client-full` granting full access to
+    all `argoproj.io` resources cluster-wide (workflows, workflow templates,
+    cron workflows, event bindings, sensors, event sources, task sets, etc.).
+  - RoleBinding `argo-client-admin` granting namespace `admin` in `argo` for
+    pods, pod logs, secrets, config maps, events, and other namespaced resources
+    used by the Argo UI/API.
   - Secret `argo-client.service-account-token` annotated with
     `kubernetes.io/service-account.name: argo-client`; Kubernetes populates the
     token.
@@ -103,8 +104,8 @@ The script performs these steps:
 The token flow follows the official
 [Access Token guide](https://argo-workflows.readthedocs.io/en/latest/access-token/#token-creation):
 
-1. Create a dedicated ServiceAccount (`argo-client`) and grant it a namespaced
-   Role through a RoleBinding.
+1. Create a dedicated ServiceAccount (`argo-client`) and grant it the required
+   RBAC through cluster and namespace bindings.
 2. Create a `kubernetes.io/service-account-token` Secret annotated with the
    ServiceAccount name.
 3. Read the generated token from the Secret.
@@ -147,8 +148,8 @@ export ARGO_TOKEN="Bearer $(kubectl -n argo get secret argo-client.service-accou
 curl -i http://localhost:2746/api/v1/workflows/argo \
   -H "Authorization: $ARGO_TOKEN"
 
-# Other namespaces are not granted to argo-client (403 Forbidden)
-curl -i http://localhost:2746/api/v1/workflows/default \
+# Argo resources cluster-wide are granted to argo-client (200 OK)
+curl -i http://localhost:2746/api/v1/workflow-templates/argo \
   -H "Authorization: $ARGO_TOKEN"
 ```
 
@@ -185,10 +186,11 @@ kubectl -n argo delete secret argo-client.service-account-token
 kubectl apply -f k8s/access-token/token-secret.yaml
 ```
 
-To revoke the identity entirely, delete the ServiceAccount, Role, RoleBinding,
-and Secret (`kubectl delete -f k8s/access-token`). To grant more permissions,
-edit `k8s/access-token/rbac.yaml`; keep one ServiceAccount per client so tokens
-can be revoked independently.
+To revoke the identity entirely, delete the ServiceAccount, bindings, and Secret
+(`kubectl delete -f k8s/access-token`). The `argo-client` token is high-privilege:
+it has full access to `argoproj.io` resources cluster-wide and namespace admin
+in `argo`, so keep it private and rotate it if exposed. Keep one ServiceAccount
+per client so tokens can be revoked independently.
 
 ## Run the smoke workflow
 
