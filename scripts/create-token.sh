@@ -64,8 +64,8 @@ Test the token against the API:
 
   curl -i http://localhost:2746/api/v1/workflows/argo -H "Authorization: $ARGO_TOKEN"
 
-The token is intentionally scoped to workflows in the argo namespace. Requests
-for other resources (for example workflow-templates) are rejected with 403.
+The token is scoped to Argo resources in the argo namespace and the pod data
+needed by the UI/API. Other namespaces and secrets are rejected with 403.
 Revoke or rotate it by deleting and re-applying the token Secret:
 
   kubectl -n argo delete secret argo-client.service-account-token

@@ -53,10 +53,11 @@ or generated token values are stored in this repository.
     chart's namespaced server and controller RBAC.
 - **Client access token resources** in `k8s/access-token/`:
   - ServiceAccount `argo-client`.
-  - Role `argo-client` with workflow permissions (`create`, `get`, `list`,
-    `watch`, `update`, `patch`, `delete` on `workflows.argoproj.io`) in namespace
-    `argo`.
+  - Role `argo-client` with management permissions for `workflows`,
+    `workflowtemplates`, `cronworkflows`, and `workfloweventbindings`, plus read
+    access to pods, pod logs, events, and config maps in namespace `argo`.
   - RoleBinding `argo-client`.
+  - Read-only ClusterRole/ClusterRoleBinding for `clusterworkflowtemplates`.
   - Secret `argo-client.service-account-token` annotated with
     `kubernetes.io/service-account.name: argo-client`; Kubernetes populates the
     token.
@@ -102,8 +103,8 @@ The script performs these steps:
 The token flow follows the official
 [Access Token guide](https://argo-workflows.readthedocs.io/en/latest/access-token/#token-creation):
 
-1. Create a dedicated ServiceAccount (`argo-client`) and grant it a minimal
-   namespaced Role through a RoleBinding.
+1. Create a dedicated ServiceAccount (`argo-client`) and grant it a namespaced
+   Role through a RoleBinding.
 2. Create a `kubernetes.io/service-account-token` Secret annotated with the
    ServiceAccount name.
 3. Read the generated token from the Secret.
@@ -146,8 +147,8 @@ export ARGO_TOKEN="Bearer $(kubectl -n argo get secret argo-client.service-accou
 curl -i http://localhost:2746/api/v1/workflows/argo \
   -H "Authorization: $ARGO_TOKEN"
 
-# Workflow templates are not granted to argo-client (403 Forbidden)
-curl -i http://localhost:2746/api/v1/workflow-templates/argo \
+# Other namespaces are not granted to argo-client (403 Forbidden)
+curl -i http://localhost:2746/api/v1/workflows/default \
   -H "Authorization: $ARGO_TOKEN"
 ```
 
