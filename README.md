@@ -151,6 +151,13 @@ curl -i http://localhost:2746/api/v1/workflow-templates/argo \
   -H "Authorization: $ARGO_TOKEN"
 ```
 
+To use the web UI at <http://localhost:2746>, open the built-in login page
+and paste the **entire `Bearer <token>` value** (including `Bearer ` and the
+space) into the client authentication box, then click **Login**. The raw token
+without the `Bearer ` prefix is rejected and returns to the login page. The
+page's single sign-on button is part of Argo's upstream UI; SSO is disabled in
+this deployment, so ignore it.
+
 Without a token (or with an invalid token) the API responds with `401
 Unauthorized`.
 
