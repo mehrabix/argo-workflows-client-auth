@@ -1,0 +1,49 @@
+# Official Argo Workflows Helm chart values.
+#
+# Chart:   argo/argo-workflows (https://argoproj.github.io/argo-helm)
+# Version: 2.0.22
+# App:     v4.1.7
+#
+# Authentication uses Argo Workflows' built-in client auth mode: API/CLI
+# clients send a Kubernetes ServiceAccount bearer token in the Authorization
+# header. The token is created by scripts/create-token.sh following
+# https://argo-workflows.readthedocs.io/en/latest/access-token/#token-creation
+# and is stored only in a Kubernetes Secret.
+
+images:
+  pullPolicy: IfNotPresent
+
+# Keep all Argo resources (except CRDs) namespaced to the release namespace.
+singleNamespace: true
+
+crds:
+  install: true
+  keep: true
+  full: true
+
+server:
+  enabled: true
+  serviceType: ClusterIP
+  servicePort: 2746
+  # Local development over HTTP; put TLS in front for production.
+  secure: false
+  serviceAccount:
+    create: true
+  rbac:
+    create: true
+  # Built-in client authentication. Requests must present a Kubernetes
+  # ServiceAccount bearer token; Argo Server validates it with
+  # SelfSubjectReview and authorizes it using that token's RBAC.
+  authModes:
+    - client
+
+workflow:
+  serviceAccount:
+    create: true
+    name: argo-workflow
+  rbac:
+    create: true
+
+controller:
+  rbac:
+    create: true

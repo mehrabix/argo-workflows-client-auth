@@ -1,12 +1,15 @@
 # =============================================================================
-# Minimal Argo Workflows smoke-test DAG.
+# Argo Workflows smoke-test DAG.
 #
-# Validates the Argo Workflows installation and the custom Airflow image:
-#   1. hello                    - basic container execution
-#   2. verify-airflow-image     - checks pinned Airflow/DagSmith/TOTP packages
+# Runs under the workflow ServiceAccount created by the official chart
+# (workflow.serviceAccount.create: true, workflow.rbac.create: true).
 #
-# Run after installing Argo Workflows and creating the argo namespace:
-#   kubectl -n argo create -f smoke-test.yaml
+# Validates:
+#   1. hello                 - basic container execution
+#   2. verify-airflow-image  - pinned Airflow/DagSmith/TOTP packages
+#
+# Submit with:
+#   kubectl -n argo create -f workflows/smoke-test.yaml
 #   kubectl -n argo get workflows
 # =============================================================================
 apiVersion: argoproj.io/v1alpha1
@@ -17,6 +20,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: airflow-totp
 spec:
+  serviceAccountName: argo-workflow
   entrypoint: main
   ttlStrategy:
     secondsAfterCompletion: 3600

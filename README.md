@@ -1,73 +1,195 @@
-# Argo Workflows smoke test for Airflow TOTP
+# Argo Workflows on Kubernetes (official Helm chart) with client authentication
 
-Standalone Argo Workflows manifests for the
-[`airflow-totp-k8s`](https://github.com/mehrabix/airflow-totp-k8s) deployment.
+Standalone deployment project for Argo Workflows **v4.1.7** using the official
+[`argoproj/argo-helm`](https://github.com/argoproj/argo-helm) chart
+(`argo-workflows` **2.0.22**), with **client authentication** and a Kubernetes
+ServiceAccount access token created per the official
+[Access Token guide](https://argo-workflows.readthedocs.io/en/latest/access-token/#token-creation).
 
-This repository verifies two things independently of the Airflow Helm release:
+Argo Workflows' built-in `client` auth mode accepts a Kubernetes ServiceAccount
+bearer token in the `Authorization` header. Argo Server validates the token
+with `SelfSubjectReview` (Kubernetes 1.28+) and authorizes each request using the
+ServiceAccount's RBAC. No external identity provider or custom auth proxy is
+needed.
 
-1. Argo Workflows can schedule and execute a workflow in the `argo` namespace.
-2. The custom Airflow image contains the pinned TOTP/DagSmith dependencies and auth modules.
+This repository is separate from
+[`airflow-totp-k8s`](https://github.com/mehrabix/airflow-totp-k8s) and the
+Docker Compose
+[`airflow-totp`](https://github.com/mehrabix/airflow-totp) project. No secrets
+or generated token values are stored in this repository.
 
-The Airflow deployment itself remains in
-[`airflow-totp-k8s`](https://github.com/mehrabix/airflow-totp-k8s); this repository contains only
-the Argo Workflows RBAC and smoke-test manifests.
+## Repository layout
 
-## Contents
+```text
+.
+├── helm/
+│   └── values.yaml                  # Official argo/argo-workflows chart values
+├── k8s/
+│   └── access-token/
+│       ├── serviceaccount.yaml      # argo-client ServiceAccount
+│       ├── rbac.yaml                # Namespaced Role + RoleBinding for workflows
+│       └── token-secret.yaml        # ServiceAccount token Secret (populated by K8s)
+├── scripts/
+│   ├── deploy.sh                    # Deploys chart + creates access token
+│   ├── create-token.sh              # Applies token manifests and waits for token
+│   └── cleanup.sh                   # Removes release, token resources, namespace
+├── workflows/
+│   └── smoke-test.yaml              # Two-step workflow using the argo-workflow SA
+└── README.md
+```
 
-| File | Purpose |
-| --- | --- |
-| `rbac.yaml` | Executor `Role`/`RoleBinding` for `workflowtaskresults` in namespace `argo` |
-| `smoke-test.yaml` | Two-step `Workflow`: `hello` and `verify-airflow-image` |
+## What gets deployed
 
-No credentials or cluster-specific values are stored here.
+- **Argo Workflows** from the official `argo/argo-workflows` chart version
+  `2.0.22` (app `v4.1.7`) in namespace `argo`, release name `argo-workflows`.
+  - `singleNamespace: true` (namespaced installation in `argo`).
+  - `server.authModes: [client]` with HTTP on port `2746`.
+  - `crds.install: true`, `crds.full: true` (CRDs installed via the chart's
+    full-CRD install job and kept on uninstall).
+  - `workflow.serviceAccount.create: true` creates `argo-workflow` and
+    `workflow.rbac.create: true` grants it executor `workflowtaskresults`
+    permissions.
+  - `server.rbac.create: true` and `controller.rbac.create: true` keep the
+    chart's namespaced server and controller RBAC.
+- **Client access token resources** in `k8s/access-token/`:
+  - ServiceAccount `argo-client`.
+  - Role `argo-client` with workflow permissions (`create`, `get`, `list`,
+    `watch`, `update`, `patch`, `delete` on `workflows.argoproj.io`) in namespace
+    `argo`.
+  - RoleBinding `argo-client`.
+  - Secret `argo-client.service-account-token` annotated with
+    `kubernetes.io/service-account.name: argo-client`; Kubernetes populates the
+    token.
+- **Smoke workflow** in `workflows/smoke-test.yaml`, running with
+  `serviceAccountName: argo-workflow`. It validates pod execution and the
+  custom Airflow image with pinned DagSmith/TOTP dependencies.
 
 ## Prerequisites
 
-- A Kubernetes cluster and `kubectl`.
-- Argo Workflows `v4.1.7` installed in namespace `argo`.
-- Access to `ghcr.io/mehrabix/airflow-totp:3.4.1-dagsmith` (or a local copy of the image).
+- Kubernetes **1.28+** (for `SelfSubjectReview` used by client auth) and
+  `kubectl`.
+- Helm 3 or Helm 4.
+- The following container images available to the cluster (pre-pulled or
+  pullable):
+  - `quay.io/argoproj/workflow-controller:v4.1.7`
+  - `quay.io/argoproj/argocli:v4.1.7`
+  - `quay.io/argoproj/argoexec:v4.1.7`
+  - `quay.io/argoproj/argo-workflows-crdinstaller:v4.1.7` (full CRD install job)
+  - `busybox:1.36`
+  - `ghcr.io/mehrabix/airflow-totp:3.4.1-dagsmith` (for the smoke test)
+- Local port `2746` free for the Argo Server port-forward.
 
-For a local cluster where images are preloaded instead of pulled, load these images into the
-node's container runtime before running the workflow:
+## Deploy
 
-- `quay.io/argoproj/workflow-controller:v4.1.7`
-- `quay.io/argoproj/argocli:v4.1.7`
-- `quay.io/argoproj/argoexec:v4.1.7`
-- `busybox:1.36`
-- `ghcr.io/mehrabix/airflow-totp:3.4.1-dagsmith`
-
-## Install Argo Workflows
-
-Install the official `v4.1.7` manifest. Server-side apply avoids the CRD annotation size limit:
+From the repository root:
 
 ```bash
-kubectl create namespace argo --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply --server-side --force-conflicts -f \
-  https://github.com/argoproj/argo-workflows/releases/download/v4.1.7/install.yaml
-kubectl -n argo rollout status deploy/workflow-controller --timeout=180s
-kubectl -n argo rollout status deploy/argo-server --timeout=180s
+./scripts/deploy.sh
 ```
 
-The official `install.yaml` creates the controller/server RBAC but does not bind the executor
-permission to the `default` ServiceAccount. Apply the minimal executor RBAC once:
+The script performs these steps:
+
+1. Adds the `argo` Helm repository and installs/upgrades the official
+   `argo/argo-workflows` chart pinned to version `2.0.22` with
+   `helm/values.yaml`.
+2. Waits for the `argo-workflows-server` and
+   `argo-workflows-workflow-controller` Deployments.
+3. Runs `scripts/create-token.sh`, which applies `k8s/access-token/` and waits
+   for Kubernetes to populate the token Secret.
+
+## Access token creation
+
+The token flow follows the official
+[Access Token guide](https://argo-workflows.readthedocs.io/en/latest/access-token/#token-creation):
+
+1. Create a dedicated ServiceAccount (`argo-client`) and grant it a minimal
+   namespaced Role through a RoleBinding.
+2. Create a `kubernetes.io/service-account-token` Secret annotated with the
+   ServiceAccount name.
+3. Read the generated token from the Secret.
+
+Run the token step on its own at any time:
 
 ```bash
-kubectl apply -f rbac.yaml
+./scripts/create-token.sh
 ```
 
-The smoke workflow intentionally does **not** set `serviceAccountName: argo`; using the `argo`
-ServiceAccount for workflow pods fails with a forbidden error because it lacks the executor
-permission. Workflow pods use the `default` ServiceAccount, which `rbac.yaml` grants the required
-`workflowtaskresults` access.
-
-## Run the smoke test
+Manually:
 
 ```bash
-kubectl -n argo create -f smoke-test.yaml
+kubectl apply -f k8s/access-token
+
+# Wait a few seconds for Kubernetes to populate the token, then read it:
+kubectl -n argo get secret argo-client.service-account-token \
+  -o jsonpath='{.data.token}' | base64 --decode; echo
+```
+
+The token value exists only in the Kubernetes Secret. `PRINT_TOKEN=1
+./scripts/create-token.sh` prints a ready-to-use `Bearer ...` header if needed,
+but do not save it in the repository.
+
+### Use the token
+
+Start the Argo Server port-forward and keep it running:
+
+```bash
+kubectl -n argo port-forward svc/argo-workflows-server 2746:2746
+```
+
+In another terminal:
+
+```bash
+export ARGO_TOKEN="Bearer $(kubectl -n argo get secret argo-client.service-account-token \
+  -o jsonpath='{.data.token}' | base64 --decode)"
+
+# List workflows in the argo namespace (200 OK)
+curl -i http://localhost:2746/api/v1/workflows/argo \
+  -H "Authorization: $ARGO_TOKEN"
+
+# Workflow templates are not granted to argo-client (403 Forbidden)
+curl -i http://localhost:2746/api/v1/workflow-templates/argo \
+  -H "Authorization: $ARGO_TOKEN"
+```
+
+Without a token (or with an invalid token) the API responds with `401
+Unauthorized`.
+
+For the Argo CLI, point it at the local port-forward and pass the token:
+
+```bash
+export ARGO_SERVER=localhost:2746
+export ARGO_SECURE=false
+export ARGO_HTTP1=true
+export ARGO_NAMESPACE=argo
+export ARGO_TOKEN="Bearer $(kubectl -n argo get secret argo-client.service-account-token \
+  -o jsonpath='{.data.token}' | base64 --decode)"
+
+argo list
+```
+
+### Revoke or rotate the token
+
+Delete and re-apply the token Secret; Kubernetes generates a new token for the
+same ServiceAccount:
+
+```bash
+kubectl -n argo delete secret argo-client.service-account-token
+kubectl apply -f k8s/access-token/token-secret.yaml
+```
+
+To revoke the identity entirely, delete the ServiceAccount, Role, RoleBinding,
+and Secret (`kubectl delete -f k8s/access-token`). To grant more permissions,
+edit `k8s/access-token/rbac.yaml`; keep one ServiceAccount per client so tokens
+can be revoked independently.
+
+## Run the smoke workflow
+
+```bash
+kubectl -n argo create -f workflows/smoke-test.yaml
 kubectl -n argo get workflows
 ```
 
-Wait for completion and inspect the result:
+Wait for completion and inspect logs:
 
 ```bash
 WF=$(kubectl -n argo get workflows \
@@ -83,13 +205,8 @@ kubectl -n argo get pods -l workflows.argoproj.io/workflow="$WF"
 kubectl -n argo logs -l workflows.argoproj.io/workflow="$WF" -c main --tail=-1
 ```
 
-A successful run shows:
-
-- Workflow phase: `Succeeded`
-- `hello` node: `Succeeded`
-- `verify-airflow-image` node: `Succeeded`
-
-The verification log should contain:
+A successful run shows workflow phase `Succeeded`, both nodes `Succeeded`, and
+the verification log contains:
 
 ```text
 apache-airflow==3.4.1
@@ -99,13 +216,63 @@ segno==1.6.6
 TOTP auth manager modules present
 ```
 
-## Cleanup
-
-Delete the completed test workflow:
+Delete the completed workflow:
 
 ```bash
 kubectl -n argo delete workflow "$WF"
 ```
 
-To remove Argo Workflows itself, delete the namespace and the cluster-scoped resources created by
-the install manifest. Review the manifest before deleting CRDs if other workflows use the cluster.
+The workflow pod runs as `argo-workflow`, the ServiceAccount and executor
+Role/RoleBinding created by the official Helm chart. The `argo-client` access
+token is independent of the workflow executor SA.
+
+## Manual Helm deployment (alternative to deploy.sh)
+
+```bash
+helm repo add argo https://argoproj.github.io/argo-helm --force-update
+helm repo update argo
+
+helm upgrade --install argo-workflows argo/argo-workflows \
+  --namespace argo \
+  --create-namespace \
+  --version 2.0.22 \
+  -f helm/values.yaml \
+  --wait --timeout 10m
+
+kubectl -n argo rollout status deployment/argo-workflows-server
+kubectl -n argo rollout status deployment/argo-workflows-workflow-controller
+
+./scripts/create-token.sh
+```
+
+## Security notes
+
+This is a local development setup: Argo Server is served over HTTP on
+`localhost:2746` (`server.secure: false`). For production, terminate TLS at an
+ingress/reverse proxy and enable `server.secure: true` or appropriate TLS
+settings, review RBAC, and store tokens/Secrets with your cluster's secret
+management and rotation policy.
+
+No secret values are stored in this repository. The access token is generated by
+Kubernetes into `argo/argo-client.service-account-token`, and the ServiceAccount
+token Secret manifest contains only metadata and the ServiceAccount annotation.
+
+## Cleanup
+
+```bash
+./scripts/cleanup.sh
+```
+
+This uninstalls the `argo-workflows` Helm release, deletes the `k8s/access-token`
+resources, and deletes namespace `argo`. The chart keeps Argo CRDs on uninstall
+by default; set `DELETE_CRDS=1 ./scripts/cleanup.sh` to delete them as well
+(this deletes all Workflow resources in the cluster).
+
+## Related projects
+
+- [`airflow-totp`](https://github.com/mehrabix/airflow-totp) — Docker Compose
+  Airflow with TOTP + DagSmith.
+- [`airflow-totp-k8s`](https://github.com/mehrabix/airflow-totp-k8s) —
+  Kubernetes Airflow with official Helm chart, TOTP, DagSmith, and Argo CD
+  manifests. Its `argo/` directory contains Argo CD manifests only; Argo
+  Workflows itself lives in this repository.

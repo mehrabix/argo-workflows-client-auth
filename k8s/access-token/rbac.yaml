@@ -1,0 +1,43 @@
+# =============================================================================
+# Minimal Role and RoleBinding for the argo-client access token.
+#
+# Grants workflow management in the argo namespace only. Workflow templates
+# and other resources remain forbidden, so the access token cannot escalate
+# beyond namespace workflow operations.
+# =============================================================================
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argo-client
+  namespace: argo
+  labels:
+    app.kubernetes.io/part-of: argo-workflows-access-token
+rules:
+  - apiGroups:
+      - argoproj.io
+    resources:
+      - workflows
+    verbs:
+      - create
+      - get
+      - list
+      - watch
+      - update
+      - patch
+      - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argo-client
+  namespace: argo
+  labels:
+    app.kubernetes.io/part-of: argo-workflows-access-token
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: argo-client
+subjects:
+  - kind: ServiceAccount
+    name: argo-client
+    namespace: argo
