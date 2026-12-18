@@ -163,6 +163,12 @@ this deployment, so ignore it.
 Without a token (or with an invalid token) the API responds with `401
 Unauthorized`.
 
+The `argo-client` token has full `argoproj.io` RBAC and namespace admin in
+`argo`, so Argo UI/API requests do not fail with permission errors. Optional
+Argo Events endpoints (`sensors`, `eventsources`) require the separate Argo
+Events CRDs/controllers; without them those endpoints return `404`/`501` even
+though permissions are granted.
+
 For the Argo CLI, point it at the local port-forward and pass the token:
 
 ```bash
