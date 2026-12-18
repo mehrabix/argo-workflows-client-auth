@@ -16,8 +16,11 @@ This repository deploys **Argo Workflows only**; Airflow is a separate system
 and is not installed or required here. It is kept alongside the TOTP project
 family as a companion deployment, and its optional smoke test uses the
 [`airflow-totp`](https://github.com/mehrabix/airflow-totp) container image to
-validate container execution and pinned packages. No secrets or generated token
-values are stored in this repository.
+validate container execution and pinned packages. VMware Horizon
+`WorkflowTemplate`s are maintained separately in
+[`argo-horizon-workflows`](https://github.com/mehrabix/argo-horizon-workflows);
+this repository remains a client-auth deployment example. No secrets or
+generated token values are stored in this repository.
 
 ## Repository layout
 
@@ -291,8 +294,12 @@ by default; set `DELETE_CRDS=1 ./scripts/cleanup.sh` to delete them as well
 - [`airflow-totp`](https://github.com/mehrabix/airflow-totp) — Docker Compose
   Airflow with TOTP + DagSmith.
 - [`airflow-totp-k8s`](https://github.com/mehrabix/airflow-totp-k8s) —
-  Kubernetes Airflow with official Helm chart, TOTP, DagSmith, and Argo CD
-  manifests. Its `argo/` directory contains Argo CD manifests only; Argo
+  Kubernetes Airflow with official Helm chart, TOTP, DagSmith, and git-synced
+  Horizon DAGs. Its `argo/` directory contains Argo CD manifests only; Argo
   Workflows itself lives in this repository.
+- [`airflow-horizon`](https://github.com/mehrabix/airflow-horizon) — 141 VMware
+  Horizon Airflow/DagSmith workflow DAGs with generated parameter forms.
 - [`argo-workflows-keycloak-totp`](https://github.com/mehrabix/argo-workflows-keycloak-totp) —
   Argo Workflows with Keycloak OIDC SSO and mandatory Google Authenticator TOTP.
+- [`argo-horizon-workflows`](https://github.com/mehrabix/argo-horizon-workflows) —
+  141 VMware Horizon Argo `WorkflowTemplate`s with generated parameter forms.
