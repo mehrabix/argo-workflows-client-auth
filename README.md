@@ -12,11 +12,12 @@ with `SelfSubjectReview` (Kubernetes 1.28+) and authorizes each request using th
 ServiceAccount's RBAC. No external identity provider or custom auth proxy is
 needed.
 
-This repository is separate from
-[`airflow-totp-k8s`](https://github.com/mehrabix/airflow-totp-k8s) and the
-Docker Compose
-[`airflow-totp`](https://github.com/mehrabix/airflow-totp) project. No secrets
-or generated token values are stored in this repository.
+This repository deploys **Argo Workflows only**; Airflow is a separate system
+and is not installed or required here. It is kept alongside the TOTP project
+family as a companion deployment, and its optional smoke test uses the
+[`airflow-totp`](https://github.com/mehrabix/airflow-totp) container image to
+validate container execution and pinned packages. No secrets or generated token
+values are stored in this repository.
 
 ## Repository layout
 
@@ -63,8 +64,9 @@ or generated token values are stored in this repository.
     `kubernetes.io/service-account.name: argo-client`; Kubernetes populates the
     token.
 - **Smoke workflow** in `workflows/smoke-test.yaml`, running with
-  `serviceAccountName: argo-workflow`. It validates pod execution and the
-  custom Airflow image with pinned DagSmith/TOTP dependencies.
+  `serviceAccountName: argo-workflow`. It validates pod execution and, as an
+  optional sample workload, the Airflow TOTP image with pinned DagSmith/TOTP
+  dependencies. Airflow is not deployed by this repository.
 
 ## Prerequisites
 
@@ -292,3 +294,5 @@ by default; set `DELETE_CRDS=1 ./scripts/cleanup.sh` to delete them as well
   Kubernetes Airflow with official Helm chart, TOTP, DagSmith, and Argo CD
   manifests. Its `argo/` directory contains Argo CD manifests only; Argo
   Workflows itself lives in this repository.
+- [`argo-workflows-keycloak-totp`](https://github.com/mehrabix/argo-workflows-keycloak-totp) —
+  Argo Workflows with Keycloak OIDC SSO and mandatory Google Authenticator TOTP.

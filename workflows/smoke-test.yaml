@@ -4,9 +4,12 @@
 # Runs under the workflow ServiceAccount created by the official chart
 # (workflow.serviceAccount.create: true, workflow.rbac.create: true).
 #
+# The second step uses the Airflow TOTP image only as a sample workload image;
+# Airflow itself is not deployed or required by this repository.
+#
 # Validates:
 #   1. hello                 - basic container execution
-#   2. verify-airflow-image  - pinned Airflow/DagSmith/TOTP packages
+#   2. verify-airflow-image  - pinned sample-image packages
 #
 # Submit with:
 #   kubectl -n argo create -f workflows/smoke-test.yaml
@@ -15,10 +18,10 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Workflow
 metadata:
-  generateName: airflow-totp-smoke-
+  generateName: argo-workflows-smoke-
   namespace: argo
   labels:
-    app.kubernetes.io/part-of: airflow-totp
+    app.kubernetes.io/part-of: argo-workflows-client-auth
 spec:
   serviceAccountName: argo-workflow
   entrypoint: main
